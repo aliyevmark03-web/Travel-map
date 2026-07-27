@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Travel Budget Map</title>
+  
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      background: #121212;
+      color: #fff;
+    }
+
+    header {
+      padding: 12px 15px;
+      background: #1f1f2e;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+      z-index: 1000;
+    }
+
+    .title-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    h1 {
+      font-size: 1.1rem;
+      color: #00e676;
+    }
+
+    .custom-select {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #444;
+      background: #2a2a3d;
+      color: #fff;
+      font-size: 0.9rem;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .search-box {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="number"] {
+      flex: 1;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #444;
+      background: #2a2a3d;
+      color: #fff;
+      font-size: 1rem;
+    }
+
+    button {
+      padding: 10px 16px;
+      border-radius: 6px;
+      border: none;
+      background: #00e676;
+      color: #000;
+      font-weight: bold;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    #map {
+      flex: 1;
+      width: 100%;
+      background: #0d1117;
+    }
+
+    /* Стили карточки с расходами */
+    .leaflet-popup-content-wrapper {
+      background: #1f1f2e;
+      color: #fff;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      padding: 5px;
+    }
+    .leaflet-popup-tip {
+      background: #1f1f2e;
+    }
+
+    .popup-card h3 {
+      color: #00e676;
+      margin-bottom: 8px;
+      font-size: 1.1rem;
+      border-bottom: 1px solid #333;
+      padding-bottom: 5px;
+    }
+
+    .popup-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 5px;
+    }
+
+    .popup-table td {
+      padding: 4px 0;
+    }
+
+    .popup-table tr:not(:last-child) {
+      border-bottom: 1px dashed #333;
+    }
+
+    .total-row {
+      font-weight: bold;
+      color: #00e676;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title-bar">
+      <h1 id="app-title">🌍 Карта Путешествий</h1>
+      <select id="langSelect" class="custom-select" onchange="changeLanguage()">
+        <option value="ru">Русский</option>
+        <option value="en">English</option>
+        <option value="es">Español</option>
+      </select>
+    </div>
+    <div class="search-box">
+      <select id="regionSelect" class="custom-select" onchange="updateMap()">
+        <option value="all" id="opt-all">Все регионы</option>
+        <option value="asia" id="opt-asia">Азия</option>
+        <option value="europe" id="opt-europe">Европа</option>
+        <option value="america" id="opt-america">Америка</option>
+        <option value="africa" id="opt-africa">Африка</option>
+      </select>
+      <input type="number" id="budgetInput" placeholder="Введите бюджет ($)" value="1000">
+      <button id="searchBtn" onclick="updateMap()">Найти</button>
+    </div>
+  </header>
+
+  <div id="map"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    let currentLang = 'ru';
+
+    // Переводы интерфейса
+    const uiTranslations = {
+      ru: {
+        title: "🌍 Карта Путешествий",
+        placeholder: "Введите бюджет ($)",
+        button: "Найти",
+        flight: "✈️ Авиабилет (туда-обратно):",
+        hotel: "🏨 Отель (7 дней):",
+        food: "🍕 Еда / Расходы (7 дней):",
+        total: "💰 Итого:",
+        noData: "Данные по этой территории недоступны",
+        regions: { all: "Все регионы", asia: "Азия", europe: "Европа", america: "Америка", africa: "Африка" }
+      },
+      en: {
+        title: "🌍 Travel Budget Map",
+        placeholder: "Enter budget ($)",
+        button: "Search",
+        flight: "✈️ Round-trip Flight:",
+        hotel: "🏨 Hotel (7 days):",
+        food: "🍕 Food / Expenses (7 days):",
+        total: "💰 Total:",
+        noData: "No data available for this area",
+        regions: { all: "All Regions", asia: "Asia", europe: "Europe", america: "America", africa: "Africa" }
+      },
+      es: {
+        title: "🌍 Mapa de Presupuesto de Viaje",
+        placeholder: "Ingrese presupuesto ($)",
+        button: "Buscar",
+        flight: "✈️ Vuelo ida y vuelta:",
+        hotel: "🏨 Hotel (7 días):",
+        food: "🍕 Comida / Gastos (7 días):",
+        total: "💰 Total:",
+        noData: "Sin datos disponibles para esta área",
+        regions: { all: "Todas las regiones", asia: "Asia", europe: "Europa", america: "América", africa: "África" }
+      }
+    };
+
+    // Переводы названий стран
+    const countryNames = {
+      "Azerbaijan": { ru: "Азербайджан", en: "Azerbaijan", es: "Azerbaiyán" },
+      "Georgia": { ru: "Грузия", en: "Georgia", es: "Georgia" },
+      "Armenia": { ru: "Армения", en: "Armenia", es: "Armenia" },
+      "Turkey": { ru: "Турция", en: "Turkey", es: "Turquía" },
+      "Kazakhstan": { ru: "Казахстан", en: "Kazakhstan", es: "Cazajistán" },
+      "Uzbekistan": { ru: "Узбекистан", en: "Uzbekistan", es: "Uzbekistán" },
+      "Kyrgyzstan": { ru: "Киргизия", en: "Kyrgyzstan", es: "Kirguistán" },
+      "Tajikistan": { ru: "Таджикистан", en: "Tajikistan", es: "Tayikistán" },
+      "Turkmenistan": { ru: "Туркменистан", en: "Turkmenistan", es: "Turkmenistán" },
+      "Belarus": { ru: "Беларусь", en: "Belarus", es: "Bielorrusia" },
+      "Moldova": { ru: "Молдова", en: "Moldova", es: "Moldavia" },
+      "Poland": { ru: "Польша", en: "Poland", es: "Polonia" },
+      "Czech Republic": { ru: "Чехия", en: "Czech Republic", es: "República Checa" },
+      "Slovakia": { ru: "Словакия", en: "Slovakia", es: "Eslovaquia" },
+      "Hungary": { ru: "Венгрия", en: "Hungary", es: "Hungría" },
+      "Romania": { ru: "Румыния", en: "Romania", es: "Rumanía" },
+      "Bulgaria": { ru: "Болгария", en: "Bulgaria", es: "Bulgaria" },
+      "Greece": { ru: "Греция", en: "Greece", es: "Grecia" },
+      "Albania": { ru: "Албания", en: "Albania", es: "Albania" },
+      "Serbia": { ru: "Сербия", en: "Serbia", es: "Serbia" },
+      "Croatia": { ru: "Хорватия", en: "Croatia", es: "Croacia" },
+      "Austria": { ru: "Австрия", en: "Austria", es: "Austria" },
+      "Germany": { ru: "Германия", en: "Germany", es: "Alemania" },
+      "France": { ru: "Франция", en: "France", es: "Francia" },
+      "Italy": { ru: "Италия", en: "Italy", es: "Italia" },
+      "Spain": { ru: "Испания", en: "Spain", es: "España" },
+      "Portugal": { ru: "Португалия", en: "Portugal", es: "Portugal" },
+      "Netherlands": { ru: "Нидерланды", en: "Netherlands", es: "Países Bajos" },
+      "Belgium": { ru: "Бельгия", en: "Belgium", es: "Bélgica" },
+      "Switzerland": { ru: "Швейцария", en: "Switzerland", es: "Suiza" },
+      "Norway": { ru: "Норвегия", en: "Norway", es: "Noruega" },
+      "Sweden": { ru: "Швеция", en: "Sweden", es: "Suecia" },
+      "Finland": { ru: "Финляндия", en: "Finland", es: "Finlandia" },
+      "United Kingdom": { ru: "Великобритания", en: "United Kingdom", es: "Reino Unido" },
+      "Ireland": { ru: "Ирландия", en: "Ireland", es: "Irlanda" },
+      "United Arab Emirates": { ru: "ОАЭ", en: "UAE", es: "Emiratos Árabes Unidos" },
+      "Qatar": { ru: "Катар", en: "Qatar", es: "Catar" },
+      "Saudi Arabia": { ru: "Саудовская Аравия", en: "Saudi Arabia", es: "Arabia Saudita" },
+      "Oman": { ru: "Оман", en: "Oman", es: "Omán" },
+      "India": { ru: "Индия", en: "India", es: "India" },
+      "Thailand": { ru: "Таиланд", en: "Thailand", es: "Tailandia" },
+      "Vietnam": { ru: "Вьетнам", en: "Vietnam", es: "Vietnam" },
+      "Indonesia": { ru: "Индонезия", en: "Indonesia", es: "Indonesia" },
+      "Malaysia": { ru: "Малайзия", en: "Malaysia", es: "Malasia" },
+      "Singapore": { ru: "Сингапур", en: "Singapore", es: "Singapur" },
+      "China": { ru: "Китай", en: "China", es: "China" },
+      "Japan": { ru: "Япония", en: "Japan", es: "Japón" },
+      "South Korea": { ru: "Южная Корея", en: "South Korea", es: "Corea del Sur" },
+      "Egypt": { ru: "Египет", en: "Egypt", es: "Egipto" },
+      "Morocco": { ru: "Марокко", en: "Morocco", es: "Marruecos" },
+      "Tunisia": { ru: "Тунис", en: "Tunisia", es: "Túnez" },
+      "South Africa": { ru: "ЮАР", en: "South Africa", es: "Sudáfrica" },
+      "Kenya": { ru: "Кения", en: "Kenya", es: "Kenia" },
+      "Tanzania": { ru: "Танзания", en: "Tanzania", es: "Tanzania" },
+      "United States of America": { ru: "США", en: "United States", es: "Estados Unidos" },
+      "Canada": { ru: "Канада", en: "Canada", es: "Canadá" },
+      "Mexico": { ru: "Мексика", en: "Mexico", es: "México" },
+      "Brazil": { ru: "Бразилия", en: "Brazil", es: "Brasil" },
+      "Argentina": { ru: "Аргентина", en: "Argentina", es: "Argentina" },
+      "Chile": { ru: "Чили", en: "Chile", es: "Chile" },
+      "Colombia": { ru: "Колумбия", en: "Colombia", es: "Colombia" },
+      "Peru": { ru: "Перу", en: "Peru", es: "Perú" },
+      "Australia": { ru: "Австралия", en: "Australia", es: "Australia" },
+      "New Zealand": { ru: "Новая Зеландия", en: "New Zealand", es: "Nueva Zelanda" }
+    };
+
+    // Детализированные расходы по странам (исключены РФ, Украина и опасные страны Африки)
+    const countryDetails = {
+      // СНГ / Ближний Восток / Кавказ
+      "Azerbaijan": { region: "asia", flight: 180, hotel: 160, food: 110 },
+      "Georgia": { region: "asia", flight: 150, hotel: 150, food: 100 },
+      "Armenia": { region: "asia", flight: 160, hotel: 150, food: 110 },
+      "Turkey": { region: "asia", flight: 200, hotel: 180, food: 120 },
+      "Kazakhstan": { region: "asia", flight: 220, hotel: 180, food: 100 },
+      "Uzbekistan": { region: "asia", flight: 200, hotel: 130, food: 80 },
+      "Kyrgyzstan": { region: "asia", flight: 210, hotel: 120, food: 70 },
+      "Tajikistan": { region: "asia", flight: 220, hotel: 120, food: 70 },
+      "Turkmenistan": { region: "asia", flight: 400, hotel: 250, food: 150 },
+
+      // Европа
+      "Belarus": { region: "europe", flight: 150, hotel: 180, food: 120 },
+      "Moldova": { region: "europe", flight: 180, hotel: 170, food: 100 },
+      "Poland": { region: "europe", flight: 250, hotel: 350, food: 250 },
+      "Czech Republic": { region: "europe", flight: 280, hotel: 400, food: 270 },
+      "Slovakia": { region: "europe", flight: 260, hotel: 320, food: 220 },
+      "Hungary": { region: "europe", flight: 250, hotel: 330, food: 220 },
+      "Romania": { region: "europe", flight: 200, hotel: 270, food: 180 },
+      "Bulgaria": { region: "europe", flight: 200, hotel: 270, food: 180 },
+      "Greece": { region: "europe", flight: 300, hotel: 420, food: 280 },
+      "Albania": { region: "europe", flight: 220, hotel: 230, food: 150 },
+      "Serbia": { region: "europe", flight: 220, hotel: 250, food: 160 },
+      "Croatia": { region: "europe", flight: 300, hotel: 400, food: 250 },
+      "Austria": { region: "europe", flight: 350, hotel: 600, food: 350 },
+      "Germany": { region: "europe", flight: 350, hotel: 600, food: 350 },
+      "France": { region: "europe", flight: 400, hotel: 650, food: 400 },
+      "Italy": { region: "europe", flight: 380, hotel: 550, food: 350 },
+      "Spain": { region: "europe", flight: 350, hotel: 500, food: 300 },
+      "Portugal": { region: "europe", flight: 330, hotel: 450, food: 270 },
+      "Netherlands": { region: "europe", flight: 400, hotel: 700, food: 400 },
+      "Belgium": { region: "europe", flight: 380, hotel: 600, food: 350 },
+      "Switzerland": { region: "europe", flight: 450, hotel: 1100, food: 600 },
+      "Norway": { region: "europe", flight: 400, hotel: 950, food: 550 },
+      "Sweden": { region: "europe", flight: 380, hotel: 800, food: 450 },
+      "Finland": { region: "europe", flight: 380, hotel: 750, food: 450 },
+      "United Kingdom": { region: "europe", flight: 450, hotel: 800, food: 450 },
+      "Ireland": { region: "europe", flight: 420, hotel: 700, food: 400 },
+
+      // Азия и Ближний Восток
+      "United Arab Emirates": { region: "asia", flight: 350, hotel: 500, food: 300 },
+      "Qatar": { region: "asia", flight: 450, hotel: 600, food: 350 },
+      "Saudi Arabia": { region: "asia", flight: 400, hotel: 500, food: 300 },
+      "Oman": { region: "asia", flight: 400, hotel: 450, food: 250 },
+      "India": { region: "asia", flight: 350, hotel: 150, food: 100 },
+      "Thailand": { region: "asia", flight: 450, hotel: 200, food: 150 },
+      "Vietnam": { region: "asia", flight: 480, hotel: 180, food: 120 },
+      "Indonesia": { region: "asia", flight: 550, hotel: 220, food: 150 },
+      "Malaysia": { region: "asia", flight: 480, hotel: 250, food: 170 },
+      "Singapore": { region: "asia", flight: 500, hotel: 750, food: 400 },
+      "China": { region: "asia", flight: 500, hotel: 400, food: 250 },
+      "Japan": { region: "asia", flight: 750, hotel: 700, food: 450 },
+      "South Korea": { region: "asia", flight: 700, hotel: 600, food: 400 },
+
+      // Африка (Только безопасные туристические страны)
+      "Egypt": { region: "africa", flight: 250, hotel: 200, food: 130 },
+      "Morocco": { region: "africa", flight: 300, hotel: 250, food: 150 },
+      "Tunisia": { region: "africa", flight: 280, hotel: 200, food: 120 },
+      "South Africa": { region: "africa", flight: 650, hotel: 400, food: 250 },
+      "Kenya": { region: "africa", flight: 550, hotel: 350, food: 200 },
+      "Tanzania": { region: "africa", flight: 600, hotel: 400, food: 200 },
+
+      // Америка
+      "United States of America": { region: "america", flight: 850, hotel: 1000, food: 550 },
+      "Canada": { region: "america", flight: 800, hotel: 900, food: 500 },
+      "Mexico": { region: "america", flight: 500, hotel: 300, food: 200 },
+      "Brazil": { region: "america", flight: 700, hotel: 400, food: 250 },
+      "Argentina": { region: "america", flight: 750, hotel: 350, food: 200 },
+      "Chile": { region: "america", flight: 800, hotel: 420, food: 250 },
+      "Colombia": { region: "america", flight: 600, hotel: 250, food: 150 },
+      "Peru": { region: "america", flight: 650, hotel: 230, food: 150 },
+
+      // Океания
+      "Australia": { region: "asia", flight: 950, hotel: 850, food: 500 },
+      "New Zealand": { region: "asia", flight: 1000, hotel: 900, food: 500 }
+    };
+
+    // Инициализация карты
+    const map = L.map('map').setView([20, 0], 2);
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      maxZoom: 18,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    let geojsonLayer;
+
+    fetch('https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json')
+      .then(res => res.json())
+      .then(data => {
+        geojsonLayer = L.geoJson(data, {
+          style: applyStyle,
+          onEachFeature: bindInteractions
+        }).addTo(map);
+      });
+
+    // Функция отрисовки стиля стран
+    function applyStyle(feature) {
+      const rawName = feature.properties.name;
+      const userBudget = Number(document.getElementById('budgetInput').value) || 0;
+      const selectedRegion = document.getElementById('regionSelect').value;
+      const details = countryDetails[rawName];
+
+      const matchesRegion = selectedRegion === 'all' || (details && details.region === selectedRegion);
+      const minPrice = details ? (details.flight + details.hotel + details.food) : null;
+      const canAfford = minPrice && userBudget >= minPrice && matchesRegion;
+
+      return {
+        fillColor: canAfford ? '#00e676' : '#333333',
+        weight: 1,
+        color: '#555555',
+        fillOpacity: canAfford ? 0.6 : 0.2
+      };
+    }
+
+    // Всплывающее окно с таблицей цен
+    function bindInteractions(feature, layer) {
+      layer.on('click', () => {
+        const rawName = feature.properties.name;
+        const details = countryDetails[rawName];
+        
+        const displayName = (countryNames[rawName] && countryNames[rawName][currentLang]) 
+                            ? countryNames[rawName][currentLang] 
+                            : rawName;
+
+        let content = `<div class="popup-card"><h3>${displayName}</h3>`;
+
+        if (details) {
+          const totalCost = details.flight + details.hotel + details.food;
+          const t = uiTranslations[currentLang];
+
+          content += `
+            <table class="popup-table">
+              <tr>
+                <td>${t.flight}</td>
+                <td align="right"><b>$${details.flight}</b></td>
+              </tr>
+              <tr>
+                <td>${t.hotel}</td>
+                <td align="right"><b>$${details.hotel}</b></td>
+              </tr>
+              <tr>
+                <td>${t.food}</td>
+                <td align="right"><b>$${details.food}</b></td>
+              </tr>
+              <tr class="total-row">
+                <td>${t.total}</td>
+                <td align="right"><b>$${totalCost}</b></td>
+              </tr>
+            </table>
+          `;
+        } else {
+          content += `<p style="padding: 5px 0;">${uiTranslations[currentLang].noData}</p>`;
+        }
+
+        content += `</div>`;
+        layer.bindPopup(content).openPopup();
+      });
+    }
+
+    function updateMap() {
+      if (geojsonLayer) {
+        geojsonLayer.setStyle(applyStyle);
+      }
+    }
+
+    function changeLanguage() {
+      currentLang = document.getElementById('langSelect').value;
+      const t = uiTranslations[currentLang];
+      
+      document.getElementById('app-title').innerText = t.title;
+      document.getElementById('budgetInput').placeholder = t.placeholder;
+      document.getElementById('searchBtn').innerText = t.button;
+
+      document.getElementById('opt-all').innerText = t.regions.all;
+      document.getElementById('opt-asia').innerText = t.regions.asia;
+      document.getElementById('opt-europe').innerText = t.regions.europe;
+      document.getElementById('opt-america').innerText = t.regions.america;
+      document.getElementById('opt-africa').innerText = t.regions.africa;
+
+      updateMap();
+    }
+  </script>
+</body>
+</html>
